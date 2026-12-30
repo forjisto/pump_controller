@@ -2,9 +2,13 @@
 
 RmsMeter::RmsMeter(uint8_t pin,
                    float k_transform,
-                   uint16_t step_us) : _pin(pin),
-                                       _k_transform(k_transform),
-                                       _step_us(step_us) {}
+                   uint16_t step_us,
+                   ReadPinFn readFn,
+                   DelaysUsFn delayFn) : _pin(pin),
+                                         _k_transform(k_transform),
+                                         _step_us(step_us),
+                                         _readFn(readFn),
+                                         _delayFn(delayFn) {}
 
 void RmsMeter::begin()
 {
@@ -13,22 +17,30 @@ void RmsMeter::begin()
 
 uint16_t RmsMeter::readRaw()
 {
-    return analogRead(_pin);
+    int raw = _readFn(_pin);
+    if (raw < 0)
+    {
+        return 0;
+    }
+
+    if (static_cast<uint16_t>(raw) > _adc_resolution_max)
+    {
+        return _adc_resolution_max;
+    }
+
+    return static_cast<uint16_t>(raw);
 }
 
 void RmsMeter::writeRaw()
-
 {
     for (uint32_t i = 0; i < _count_points; i++)
     {
-        uint32_t val = (readRaw() > _adc_resolution_max) ? _adc_resolution_max : readRaw();
-        _values[i] = (val < 0) ? 0 : val;
-
-        delayMicroseconds(_step_us);
+        _values[i] = readRaw();
+        _delayFn(_step_us);
     }
 }
 
-uint32_t RmsMeter::getCenterValue()
+uint32_t RmsMeter::getCenterValue() const
 {
     uint32_t sumValues = 0;
     for (uint32_t i = 0; i < _count_points; i++)
@@ -36,35 +48,30 @@ uint32_t RmsMeter::getCenterValue()
         sumValues += _values[i];
     }
 
-    uint32_t centerValue = sumValues / _count_points;
-
-    return centerValue;
+    return sumValues / _count_points;
 }
 
-uint32_t RmsMeter::normalizeValues(uint32_t mean)
+uint32_t RmsMeter::normalizeValues(uint32_t mean) const
 {
     uint32_t sumSquares = 0;
-    uint64_t normal = 0;
 
     for (uint32_t i = 0; i < _count_points; i++)
     {
-        normal = _values[i] - mean;
-        sumSquares += normal * normal;
+        int32_t diff = static_cast<int32_t>(_values[i]) - static_cast<int32_t>(mean);
+        sumSquares += static_cast<int64_t>(diff) * static_cast<int64_t>(diff);
     }
 
     return sumSquares;
 }
 
-float RmsMeter::getTrueRMS(uint32_t sumSquares)
+float RmsMeter::getTrueRMS(uint64_t sumSquares)
 {
-    float rawRms = (float)sqrt(sumSquares);
+    float meanSquares = static_cast<float>(sumSquares) / _count_points;
+    float rawRms = sqrt(meanSquares);
 
-    float amper = rawRms /
-                  _adc_resolution_max *
-                  VREF *
-                  _k_transform;
-
+    float amper = (rawRms / _adc_resolution_max) * VREF * _k_transform;
     _state = true;
+
     return amper;
 }
 
@@ -72,23 +79,13 @@ float RmsMeter::getAmper()
 {
     writeRaw();
 
-    return getTrueRMS(
-        normalizeValues(
-            getCenterValue()));
-}
-
-bool RmsMeter::isCalculate() const
-{
-    return _state;
-}
-
-void RmsMeter::doneReset()
-{
-    _state = false;
+    uint32_t mean = getCenterValue();
+    uint64_t sumSq = normalizeValues(mean);
+    return getTrueRMS(sumSq);
 }
 
 bool RmsMeter::hasOvercurrent()
 {
-    _overcurrent = getAmper() > _current_limit ? true : false;
+    _overcurrent = (getAmper() > _current_limit);
     return _overcurrent;
 }
