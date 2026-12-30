@@ -1,3 +1,5 @@
+// #ifndef UNIT_TEST
+
 #include <Arduino.h>
 
 // конфигурация пинов
@@ -49,7 +51,9 @@ RelayChannel pumpChannel(relay,
                          buzzer);
 
 // датчик тока
-RmsMeter currentSensor(sensor::property::PIN);
+RmsMeter currentSensor(sensor::property::PIN,
+                       sensor::property::K_TRANSFORM,
+                       set_measurement::STEP_US);
 
 /**
  * @brief Обрабатывает входящие сообщения от других функций
@@ -206,3 +210,5 @@ void indicationCurrentAnomal(Message msg)
     statusOnLedColorRed.blink();
   }
 }
+
+// #endif
