@@ -28,6 +28,21 @@ void Sound::beep(uint8_t count)
     noTone(_pin);
 }
 
+void Sound::beep(uint8_t count,
+                 uint32_t intervalInterBeepsMs,
+                 uint32_t durationBeepMs,
+                 uint32_t baseFreqHz = 2000)
+{
+    for (uint8_t i = 0; i < count; i++)
+    {
+        tone(_pin, baseFreqHz, durationBeepMs);
+
+        if (i < count - 1)
+            delay(intervalInterBeepsMs);
+    }
+    noTone(_pin);
+}
+
 void Sound::playStart()
 {
     beep(2);
