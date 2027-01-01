@@ -77,7 +77,6 @@ void handleButton(Message msg)
     timer.stop();
     currentSensorTimer.stop();
     currentSensor.doneReset();
-
     buttonController.reset();
 
     Serial.println("реле выключено");
@@ -90,7 +89,6 @@ void handleButton(Message msg)
     currentSensorTimer.start();
 
     Serial.println("реле включено");
-
     Serial.print("таймер запущен. Время: ");
     Serial.print(SetTimer::INTERVAL_MS);
     Serial.println(" мc");
@@ -116,14 +114,6 @@ Message checkTimer()
           timer.isEnd())
              ? Message::COMMAND_OFF
              : Message::NONE;
-}
-
-// индикация после выключения по таймеру
-void indicationAfterOffTimer()
-{
-  timer.isFinished() && !buttonController.isSinglePressed()
-      ? statusOffLedColorGreen.blink(indicator::light::BLINK_INTERVAL_MS)
-      : statusOffLedColorGreen.on();
 }
 
 /// @brief управление насосом на основе сообщений от кнопок и таймера
@@ -170,6 +160,26 @@ Message checkCurrentAfterStartPump()
     return Message::NONE;
 }
 
+namespace indication
+{
+  // индикация красным светодиодом
+  void indicateLedRedOverCurrent()
+  {
+    if (currentSensor.hasOvercurrent())
+    {
+      statusOnLedColorRed.blink();
+    }
+  }
+
+  // индикация после выключения по таймеру
+  void indicateLedGreenTimeoutState()
+  {
+    timer.isFinished() && !buttonController.isSinglePressed()
+        ? statusOffLedColorGreen.blink(indicator::light::BLINK_INTERVAL_MS)
+        : statusOffLedColorGreen.on();
+  }
+}
+
 void setup()
 {
   Serial.begin(9600);
@@ -185,8 +195,8 @@ void setup()
   buttonController.begin();
   currentSensor.begin();
 
+  // состояние при запуске
   statusOffLedColorGreen.on();
-
   buzzer.playStartup();
 
   Serial.println("setup fin");
@@ -194,21 +204,13 @@ void setup()
 
 void loop()
 {
-
   pumpController(buttonController.update(pumpChannel.isOn()),
                  checkTimer(),
                  checkCurrentAfterStartPump());
 
-  indicationAfterOffTimer();
-}
+  indication::indicateLedGreenTimeoutState();
 
-// индикация красным светодиодом
-void indicationCurrentAnomal(Message msg)
-{
-  if (currentSensor.hasOvercurrent())
-  {
-    statusOnLedColorRed.blink();
-  }
+  indication::indicateLedRedOverCurrent();
 }
 
 // #endif
